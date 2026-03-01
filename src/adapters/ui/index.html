@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hexagonal Chatbot</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 2rem; display: grid; grid-template-columns: 320px 1fr; gap: 1rem; }
+      .panel { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; }
+      #messages { height: 420px; overflow-y: auto; border: 1px solid #eee; padding: 1rem; margin-bottom: 1rem; }
+      .message { margin-bottom: 0.75rem; }
+      .user { color: #0a66c2; }
+      .assistant { color: #2e7d32; }
+      button { cursor: pointer; }
+      ul { padding-left: 1rem; }
+    </style>
+  </head>
+  <body>
+    <aside class="panel">
+      <h3>Conversations</h3>
+      <button id="newConversation">+ Nouvelle conversation</button>
+      <ul id="conversationList"></ul>
+    </aside>
+
+    <main class="panel">
+      <h2>Chatbot IA</h2>
+      <div id="messages"></div>
+      <form id="chatForm">
+        <input id="messageInput" placeholder="Écrivez votre message..." style="width: 80%" required />
+        <button type="submit">Envoyer</button>
+      </form>
+      <button id="resetConversation" style="margin-top: 1rem">Réinitialiser l'historique</button>
+    </main>
+
+    <script>
+      let activeConversationId = null;
+
+      async function fetchConversations() {
+        const res = await fetch('/conversations');
+        const conversations = await res.json();
+        const list = document.getElementById('conversationList');
+        list.innerHTML = '';
+
+        conversations.forEach((conversation) => {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.textContent = conversation.id;
+          btn.onclick = () => loadConversation(conversation.id);
+          li.appendChild(btn);
+          list.appendChild(li);
+        });
+      }
+
+      async function createConversation() {
+        const res = await fetch('/conversations', { method: 'POST' });
+        const conversation = await res.json();
+        activeConversationId = conversation.id;
+        await fetchConversations();
+        renderMessages(conversation.messages);
+      }
+
+      async function loadConversation(id) {
+        activeConversationId = id;
+        const res = await fetch(`/conversations/${id}`);
+        const conversation = await res.json();
+        renderMessages(conversation.messages);
+      }
+
+      function renderMessages(messages) {
+        const container = document.getElementById('messages');
+        container.innerHTML = '';
+        messages.forEach((msg) => {
+          const div = document.createElement('div');
+          div.className = `message ${msg.role}`;
+          div.textContent = `${msg.role}: ${msg.content}`;
+          container.appendChild(div);
+        });
+      }
+
+      document.getElementById('chatForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!activeConversationId) {
+          await createConversation();
+        }
+
+        const input = document.getElementById('messageInput');
+        const content = input.value.trim();
+        if (!content) return;
+
+        await fetch(`/conversations/${activeConversationId}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content })
+        });
+
+        input.value = '';
+        await loadConversation(activeConversationId);
+      });
+
+      document.getElementById('newConversation').addEventListener('click', createConversation);
+
+      document.getElementById('resetConversation').addEventListener('click', async () => {
+        if (!activeConversationId) return;
+        await fetch(`/conversations/${activeConversationId}`, { method: 'DELETE' });
+        await loadConversation(activeConversationId);
+      });
+
+      fetchConversations();
+    </script>
+  </body>
+</html>
